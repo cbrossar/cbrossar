@@ -51,8 +51,8 @@ def save_posts_to_db(posts: list[dict]):
             if post.get("url") and not post.get("is_self", False):
                 message += f"\n🌐 <a href='{post['url']}'>External Link</a>"
 
-            send_telegram_message(message, Channel.SPURS)
-
+            # Save before notifying, so a post that fails to save is never
+            # re-sent on every hourly run.
             db_post = RedditSpurs(
                 reddit_id=post["id"],
                 title=post["title"],
@@ -62,7 +62,9 @@ def save_posts_to_db(posts: list[dict]):
                 permalink=post["permalink"],
             )
             session.add(db_post)
-        session.commit()
+            session.commit()
+
+            send_telegram_message(message, Channel.SPURS)
 
 
 class RedditSpursScraper:
