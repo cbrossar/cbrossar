@@ -202,8 +202,8 @@ class RedditSpurs(Base):
     title: Mapped[str] = mapped_column(String(512))
     author: Mapped[str] = mapped_column(String(255))
     created_date: Mapped[datetime.datetime] = mapped_column(DateTime)
-    url: Mapped[str] = mapped_column(String(255))
-    permalink: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(Text)
+    permalink: Mapped[str] = mapped_column(Text)
 
 
 class SpotifyReleases(Base):
