@@ -138,9 +138,21 @@ class TestMusicbrainz(unittest.TestCase):
         self.assertEqual(tried[-1], "busy")
 
     def test_gives_up_when_time_runs_out(self):
-        lookup = MagicMock(side_effect=spotify.requests.ConnectionError("EOF"))
-        self.check(lookup, ["a", "b"])
+        busy = spotify.requests.HTTPError("503", response=fake_response(503))
+        self.check(MagicMock(side_effect=busy), ["a", "b"])
+        self.assertGreaterEqual(self.now, spotify.MUSICBRAINZ_SECONDS)
         self.assertLessEqual(self.now, spotify.MUSICBRAINZ_SECONDS + 2)
+
+    def test_stops_early_when_connections_keep_dropping(self):
+        dropped = spotify.requests.ConnectionError("EOF")
+        lookup = MagicMock(side_effect=dropped)
+        self.check(lookup, ["a", "b"])
+        self.assertEqual(lookup.call_count, 10)
+
+        # One success starts the count again
+        lookup = MagicMock(side_effect=[dropped] * 9 + [None] + [dropped] * 20)
+        self.check(lookup, ["a", "b"])
+        self.assertEqual(lookup.call_count, 20)
 
     def test_releases_are_saved_before_musicbrainz(self):
         order = []

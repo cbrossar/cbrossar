@@ -21,6 +21,7 @@ CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
 REFRESH_TOKEN = os.getenv("SPOTIFY_REFRESH_TOKEN")
 NEW_RELEASES_PLAYLIST_ID = "5JFQVM9ZFSd3OAKnmNEwg0"
 MUSICBRAINZ_SECONDS = 10 * 60  # Cloud Scheduler gives the whole daily job 15 minutes
+MUSICBRAINZ_MAX_DROPPED = 10  # dropped connections in a row before giving up
 
 
 def run_spotify():
@@ -331,18 +332,22 @@ def check_musicbrainz(artists):
     """Look for upcoming releases, coming back later to artists that fail.
 
     MusicBrainz often refuses requests when it's busy. The order is random so that if
-    time runs out, different artists are left for the next run.
+    time runs out, different artists are left for the next run. If it keeps dropping
+    the connection without answering at all, stop early.
     """
     queue = deque(random.sample([a["name"] for a in artists], len(artists)))
     deadline = time.monotonic() + MUSICBRAINZ_SECONDS
-    failures = 0
-    while queue and time.monotonic() < deadline:
+    failures = dropped = 0
+    while queue and time.monotonic() < deadline and dropped < MUSICBRAINZ_MAX_DROPPED:
         name = queue.popleft()
         try:
             get_musicbrainz_upcoming_release_groups(name)
+            dropped = 0
         except requests.RequestException as e:
             logger.info(f"Musicbrainz request for {name} failed, will retry: {e}")
             failures += 1
+            # An error reply, such as "busy", still means it can be reached
+            dropped = dropped + 1 if e.response is None else 0
             queue.append(name)
             time.sleep(2)
 
