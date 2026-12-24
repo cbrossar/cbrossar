@@ -20,6 +20,11 @@ SYNC_URL = "https://baton-861072204644.us-central1.run.app/oura/sync"
 
 READ_ONLY = {"readOnlyHint": True}
 DATE = {"type": "string", "description": "YYYY-MM-DD"}
+MINUTES = {
+    "type": "boolean",
+    "description": "Adds raw minute-by-minute data, for the dashboard page. To answer "
+    "questions about a day, use get_oura_day instead.",
+}
 TOOLS = {
     "get_oura_data": {
         "run": get_days,
@@ -28,7 +33,7 @@ TOOLS = {
         "score) and daytime "
         "heart rate. Give a date range for trends; with no dates, returns the latest "
         "day. Nights are dated by the morning the user woke up. Today is partial.",
-        "input": {"start_date": DATE, "end_date": DATE},
+        "input": {"start_date": DATE, "end_date": DATE, "minutes": MINUTES},
         "annotations": READ_ONLY,
     },
     "get_oura_day": {

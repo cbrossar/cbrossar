@@ -80,6 +80,10 @@ class TestOura(unittest.TestCase):
 
         data = json.loads(self.tool("get_oura_data")["content"][0]["text"])
         self.assertEqual([d["steps"] for d in data["days"]], [200])
+        self.assertNotIn("minutes", data["days"][0])
+        raw = self.tool("get_oura_data", start_date="2026-12-20", minutes=True)
+        minutes = json.loads(raw["content"][0]["text"])["days"][0]["minutes"]
+        self.assertEqual((minutes["cls"], minutes["hr"]), ("13", hr))
         ranged = self.tool("get_oura_data", start_date="2026-12-21")
         self.assertEqual(json.loads(ranged["content"][0]["text"])["days"], [])
         detail = json.loads(self.tool("get_oura_day")["content"][0]["text"])

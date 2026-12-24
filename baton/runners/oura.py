@@ -70,7 +70,7 @@ def parse_day(value):
         raise ValueError("Dates must look like 2026-12-24")
 
 
-def get_days(start_date=None, end_date=None):
+def get_days(start_date=None, end_date=None, minutes=False):
     """Daily rows for a date range, or the latest day if no dates are given."""
     ensure_tables()
     with Session() as session:
@@ -86,11 +86,26 @@ def get_days(start_date=None, end_date=None):
         first, last = session.query(
             func.min(OuraDaily.date), func.max(OuraDaily.date)
         ).one()
+        days = [daily_dict(row) for row in rows]
+        if minutes:
+            for day, row in zip(days, rows):
+                day["minutes"] = raw_minutes(session.get(OuraIntraday, row.date))
         return {
             "stored_from": first and first.isoformat(),
             "stored_to": last and last.isoformat(),
-            "days": [daily_dict(row) for row in rows],
+            "days": days,
         }
+
+
+def raw_minutes(row):
+    """One day in the format the dashboard's Day view reads."""
+    return row and {
+        "start": row.start,
+        "met": row.met,
+        "cls": row.levels,
+        "hr": row.hr,
+        "sleep": row.sleep or [],
+    }
 
 
 def daily_dict(row):
