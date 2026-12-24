@@ -110,6 +110,52 @@ class TestTokenRefresh(unittest.TestCase):
                 spotify.get_artist_releases(self.token, "artist")
 
 
+class TestMusicbrainz(unittest.TestCase):
+    def check(self, lookup, names):
+        """Run the check on a fake clock that only moves when the code sleeps"""
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+
+        with (
+            patch.object(spotify, "get_musicbrainz_upcoming_release_groups", lookup),
+            patch.object(spotify.time, "sleep", sleep),
+            patch.object(spotify.time, "monotonic", lambda: self.now),
+        ):
+            spotify.check_musicbrainz([{"name": name} for name in names])
+
+    def test_failed_artist_is_retried_after_the_others(self):
+        tried = []
+
+        def lookup(name):
+            tried.append(name)
+            if name == "busy" and tried.count("busy") == 1:
+                raise spotify.requests.ConnectionError("EOF")
+
+        self.check(lookup, ["busy", "a", "b"])
+        self.assertEqual(sorted(tried), ["a", "b", "busy", "busy"])
+        self.assertEqual(tried[-1], "busy")
+
+    def test_gives_up_when_time_runs_out(self):
+        lookup = MagicMock(side_effect=spotify.requests.ConnectionError("EOF"))
+        self.check(lookup, ["a", "b"])
+        self.assertLessEqual(self.now, spotify.MUSICBRAINZ_SECONDS + 2)
+
+    def test_releases_are_saved_before_musicbrainz(self):
+        order = []
+        with patch.multiple(
+            spotify,
+            SpotifyToken=MagicMock(),
+            get_followed_artists=lambda token: [{"name": "a"}],
+            get_new_releases=lambda *args: order.append("save") or ["release"],
+            add_releases_to_playlist=lambda *args: order.append("playlist"),
+            check_musicbrainz=lambda artists: order.append("musicbrainz"),
+        ):
+            spotify.run_spotify()
+        self.assertEqual(order, ["save", "playlist", "musicbrainz"])
+
+
 class TestSecrets(unittest.TestCase):
     def load(self, **secrets):
         """Import the runner in a fresh process, as baton does when it starts"""
