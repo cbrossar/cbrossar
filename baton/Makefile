@@ -52,7 +52,8 @@ deploy:
 		--set-secrets=REDDIT_CLIENT_SECRET=reddit-client-secret:latest \
 		--set-secrets=SPOTIFY_CLIENT_SECRET=spotify-client-secret:latest \
 		--set-secrets=SPOTIFY_REFRESH_TOKEN=spotify-refresh-token:latest \
-		--set-secrets=ODDS_API_KEY=odds-api-key:latest
+		--set-secrets=ODDS_API_KEY=odds-api-key:latest \
+		--set-secrets=OURA_SECRETS=oura-secrets:latest
 
 build-and-deploy:
 	$(MAKE) build

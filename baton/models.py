@@ -7,6 +7,7 @@ from sqlalchemy import (
     Double,
     ForeignKeyConstraint,
     Integer,
+    JSON,
     PrimaryKeyConstraint,
     REAL,
     String,
@@ -22,6 +23,57 @@ import uuid
 
 class Base(DeclarativeBase):
     pass
+
+
+class OuraDaily(Base):
+    __tablename__ = "oura_daily"
+
+    date: Mapped[datetime.date] = mapped_column(Date, primary_key=True)
+    sleep_score: Mapped[Optional[int]] = mapped_column(Integer)
+    lowest_sleep_hr: Mapped[Optional[int]] = mapped_column(Integer)
+    efficiency: Mapped[Optional[int]] = mapped_column(Integer)
+    active_calories: Mapped[Optional[int]] = mapped_column(Integer)
+    total_calories: Mapped[Optional[int]] = mapped_column(Integer)
+    target_calories: Mapped[Optional[int]] = mapped_column(Integer)
+    activity_score: Mapped[Optional[int]] = mapped_column(Integer)
+    steps: Mapped[Optional[int]] = mapped_column(Integer)
+    readiness_score: Mapped[Optional[int]] = mapped_column(Integer)
+    day_hr_min: Mapped[Optional[int]] = mapped_column(Integer)
+    day_hr_max: Mapped[Optional[int]] = mapped_column(Integer)
+    hr_samples: Mapped[Optional[int]] = mapped_column(Integer)
+    sleep_hours: Mapped[Optional[float]] = mapped_column(Double(53))
+    avg_sleep_hr: Mapped[Optional[float]] = mapped_column(Double(53))
+    avg_hrv: Mapped[Optional[float]] = mapped_column(Double(53))
+    time_in_bed_hours: Mapped[Optional[float]] = mapped_column(Double(53))
+    deep_hours: Mapped[Optional[float]] = mapped_column(Double(53))
+    rem_hours: Mapped[Optional[float]] = mapped_column(Double(53))
+    light_hours: Mapped[Optional[float]] = mapped_column(Double(53))
+    temp_deviation: Mapped[Optional[float]] = mapped_column(Double(53))
+    day_hr_avg: Mapped[Optional[float]] = mapped_column(Double(53))
+    bedtime: Mapped[Optional[str]] = mapped_column(Text)
+    wake_time: Mapped[Optional[str]] = mapped_column(Text)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(True))
+
+
+class OuraLogin(Base):
+    __tablename__ = "oura_login"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    seed: Mapped[str] = mapped_column(Text)
+    tokens: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime(True))
+
+
+class OuraIntraday(Base):
+    __tablename__ = "oura_intraday"
+
+    date: Mapped[datetime.date] = mapped_column(Date, primary_key=True)
+    start: Mapped[str] = mapped_column(Text)
+    met: Mapped[list] = mapped_column(JSON)
+    levels: Mapped[str] = mapped_column(Text)
+    hr: Mapped[Optional[dict]] = mapped_column(JSON)
+    sleep: Mapped[Optional[list]] = mapped_column(JSON)
+    synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(True))
 
 
 class DoomsdayAttempt(Base):
