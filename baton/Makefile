@@ -50,8 +50,7 @@ deploy:
 		--set-secrets=DATABASE_URL=baton-db-url:latest \
 		--set-secrets=TELEGRAM_BOT_TOKEN=telegram-baton-bot-token:latest \
 		--set-secrets=REDDIT_CLIENT_SECRET=reddit-client-secret:latest \
-		--set-secrets=SPOTIFY_CLIENT_SECRET=spotify-client-secret:latest \
-		--set-secrets=SPOTIFY_REFRESH_TOKEN=spotify-refresh-token:latest \
+		--set-secrets=SPOTIFY_SECRETS=spotify-secrets:latest \
 		--set-secrets=ODDS_API_KEY=odds-api-key:latest \
 		--set-secrets=OURA_SECRETS=oura-secrets:latest
 

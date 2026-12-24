@@ -28,6 +28,9 @@ curl -X POST "https://accounts.spotify.com/api/token" \
   -d "grant_type=authorization_code&code=CODE&redirect_uri=http%3A%2F%2F127.0.0.1%3A8888%2Fcallback&client_id=baac07f1249a49cca7a9d39a92bf25e9&client_secret=CLIENT_SECRET"
 ```
 
+The client secret and refresh token go in the `spotify-secrets` secret as
+`SPOTIFY_CLIENT_SECRET=` and `SPOTIFY_REFRESH_TOKEN=` lines.
+
 # Oura
 
 Syncs Oura Ring data every 4 hours (Cloud Scheduler calls `/oura/sync`) and serves it to

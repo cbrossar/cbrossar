@@ -1,5 +1,6 @@
 from logger import logger
 import requests
+import io
 import os
 import datetime
 from typing import Optional
@@ -11,6 +12,8 @@ import time
 from dotenv import load_dotenv
 
 load_dotenv()
+# In production one secret holds both values as KEY=value lines
+load_dotenv(stream=io.StringIO(os.getenv("SPOTIFY_SECRETS", "")), interpolate=False)
 
 CLIENT_ID = "baac07f1249a49cca7a9d39a92bf25e9"
 CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")

@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -105,6 +108,29 @@ class TestTokenRefresh(unittest.TestCase):
         with patch.object(spotify, "get_access_token", return_value="rejected"):
             with self.assertRaises(spotify.requests.HTTPError):
                 spotify.get_artist_releases(self.token, "artist")
+
+
+class TestSecrets(unittest.TestCase):
+    def load(self, **secrets):
+        """Import the runner in a fresh process, as baton does when it starts"""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SPOTIFY_")}
+        code = "from runners.spotify import *; print(CLIENT_SECRET, REFRESH_TOKEN)"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**env, **secrets},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.split()[-2:]
+
+    def test_reads_both_values_from_one_secret(self):
+        combined = "SPOTIFY_CLIENT_SECRET=shh\nSPOTIFY_REFRESH_TOKEN=AQ-x_$y\n"
+        self.assertEqual(self.load(SPOTIFY_SECRETS=combined), ["shh", "AQ-x_$y"])
+
+    def test_separate_values_still_work(self):
+        values = self.load(SPOTIFY_CLIENT_SECRET="a", SPOTIFY_REFRESH_TOKEN="b")
+        self.assertEqual(values, ["a", "b"])
 
 
 if __name__ == "__main__":
