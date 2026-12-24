@@ -154,31 +154,9 @@ class TestOuraLogin(unittest.TestCase):
     def test_expired_login_sends_alert(self):
         self.status = 400
         os.environ["OURA_SECRETS"] = login(days=0)
-        claims = {"email": oura_mcp.SCHEDULER, "email_verified": True}
-        with (
-            mock.patch.object(
-                oura_mcp.id_token, "verify_oauth2_token", return_value=claims
-            ),
-            mock.patch.object(oura_mcp, "send_telegram_message") as alert,
-        ):
-            with self.assertRaises(oura_mcp.HTTPException) as raised:
-                oura_mcp.scheduled_sync("Bearer signed")
-        self.assertEqual(raised.exception.status_code, 500)
+        with mock.patch.object(oura, "send_telegram_message") as alert:
+            oura.run_oura_daily()  # doesn't raise, so the daily job carries on
         self.assertIn("log in again", alert.call_args.args[0])
-
-    def test_scheduled_sync_rejects_others(self):
-        other = {"email": "someone@example.com", "email_verified": True}
-        with mock.patch.object(oura_mcp, "run_oura") as run:
-            with self.assertRaises(oura_mcp.HTTPException):
-                oura_mcp.scheduled_sync("Bearer nonsense")
-            with (
-                mock.patch.object(
-                    oura_mcp.id_token, "verify_oauth2_token", return_value=other
-                ),
-                self.assertRaises(oura_mcp.HTTPException),
-            ):
-                oura_mcp.scheduled_sync("Bearer signed")
-        run.assert_not_called()
 
     def test_refused_token_is_renewed_and_retried(self):
         def respond(url, headers, **kwargs):

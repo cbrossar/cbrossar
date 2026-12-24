@@ -1,6 +1,7 @@
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from runners.health import run_health_check
+from runners.oura import run_oura_daily
 from runners.player_gameweeks import run_player_gameweeks
 from runners.last_5 import run_last_5_points
 from runners.players import run_update_players
@@ -126,6 +127,7 @@ def beat_hourly():
 
 @router.post("/beat-daily")
 def beat_daily():
+    run_oura_daily()
     try:
         success = run_teams()
         if not success:

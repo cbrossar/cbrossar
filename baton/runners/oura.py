@@ -8,6 +8,7 @@ from logger import logger
 from models import OuraDaily, OuraIntraday
 from utils import oura
 from utils.oura import TIMEZONE
+from utils.telegram import Channel, send_telegram_message
 
 HISTORY_START = dt.date(2026, 12, 1)  # the ring's first data is 2026-12-10
 REVISE_DAYS = 3  # Oura revises recent days, so fetch them again each time
@@ -53,6 +54,18 @@ def run_oura():
         store(daily, intraday)
     logger.info(f"Oura synced {len(daily)} days from {start}")
     return {"days_synced": len(daily), "latest": get_days()["days"][-1:]}
+
+
+def run_oura_daily():
+    """The daily job's sync. A failure sends an alert but doesn't stop the job."""
+    try:
+        run_oura()
+    except Exception as e:
+        logger.error(f"Oura sync error: {type(e).__name__}: {e}")
+        send_telegram_message(
+            f"🚨 <b>Baton: Oura sync failed</b>\n\n{type(e).__name__}: {e}",
+            Channel.BATON,
+        )
 
 
 def store(daily, intraday):

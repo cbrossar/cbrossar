@@ -1,22 +1,15 @@
-"""The Oura connector for Claude (a tiny MCP server), and the scheduled sync."""
+"""The Oura connector for Claude (a tiny MCP server)."""
 
 import hmac
 import json
 
 from fastapi import APIRouter, Body, Header, HTTPException, Response
-from google.auth.transport.requests import Request
-from google.oauth2 import id_token
 
 from logger import logger
 from runners.oura import get_day_detail, get_days, run_oura
 from utils.oura_login import read_secret
-from utils.telegram import Channel, send_telegram_message
 
 router = APIRouter()
-
-# Cloud Scheduler signs its requests as this account, for this address
-SCHEDULER = "861072204644-compute@developer.gserviceaccount.com"
-SYNC_URL = "https://baton-861072204644.us-central1.run.app/oura/sync"
 
 READ_ONLY = {"readOnlyHint": True}
 DATE = {"type": "string", "description": "YYYY-MM-DD"}
@@ -105,25 +98,3 @@ def oura_mcp(message: dict = Body(...), authorization: str = Header("")):
     else:
         reply["error"] = {"code": -32601, "message": "Method not found"}
     return reply
-
-
-@router.post("/oura/sync")
-def scheduled_sync(authorization: str = Header("")):
-    try:
-        claims = id_token.verify_oauth2_token(
-            authorization.removeprefix("Bearer "), Request(), audience=SYNC_URL
-        )
-    except Exception:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    if claims.get("email") != SCHEDULER or not claims.get("email_verified"):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    try:
-        return {"days_synced": run_oura()["days_synced"]}
-    except Exception as e:
-        logger.error(f"Oura sync error: {type(e).__name__}: {e}")
-        send_telegram_message(
-            f"🚨 <b>Baton: Oura sync failed</b>\n\n{type(e).__name__}: {e}",
-            Channel.BATON,
-        )
-        raise HTTPException(status_code=500, detail="Oura sync failed")
