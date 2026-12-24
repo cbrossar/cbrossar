@@ -1,5 +1,6 @@
 from logger import logger
 import requests
+import io
 import os
 import datetime
 from typing import Optional
@@ -8,14 +9,18 @@ from db import Session
 from utils.telegram import send_telegram_message, Channel
 import random
 import time
+from collections import deque
 from dotenv import load_dotenv
 
 load_dotenv()
+# In production one secret holds both values as KEY=value lines
+load_dotenv(stream=io.StringIO(os.getenv("SPOTIFY_SECRETS", "")), interpolate=False)
 
 CLIENT_ID = "baac07f1249a49cca7a9d39a92bf25e9"
 CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
 REFRESH_TOKEN = os.getenv("SPOTIFY_REFRESH_TOKEN")
 NEW_RELEASES_PLAYLIST_ID = "5JFQVM9ZFSd3OAKnmNEwg0"
+MUSICBRAINZ_SECONDS = 10 * 60  # Cloud Scheduler gives the whole daily job 15 minutes
 
 
 def run_spotify():
@@ -32,6 +37,9 @@ def run_spotify():
     if new_releases:
         add_releases_to_playlist(new_releases, token)
         logger.info(f"Added {len(new_releases)} new releases to playlist")
+
+    # Last, since MusicBrainz can be slow and nothing above depends on it
+    check_musicbrainz(artists)
 
     end_time = datetime.datetime.now()
     duration = end_time - start_time
@@ -50,9 +58,6 @@ def get_new_releases(artists, token):
     new_release_ids = set()
 
     for artist in artists:
-
-        get_musicbrainz_upcoming_release_groups(artist["name"])
-
         # Skip an artist whose releases can't be fetched; the next run will pick
         # them up since we look back 30 days
         try:
@@ -322,9 +327,34 @@ def get_cover_art_url(release_id: str) -> Optional[str]:
     return None
 
 
+def check_musicbrainz(artists):
+    """Look for upcoming releases, coming back later to artists that fail.
+
+    MusicBrainz often refuses requests when it's busy. The order is random so that if
+    time runs out, different artists are left for the next run.
+    """
+    queue = deque(random.sample([a["name"] for a in artists], len(artists)))
+    deadline = time.monotonic() + MUSICBRAINZ_SECONDS
+    failures = 0
+    while queue and time.monotonic() < deadline:
+        name = queue.popleft()
+        try:
+            get_musicbrainz_upcoming_release_groups(name)
+        except requests.RequestException as e:
+            logger.info(f"Musicbrainz request for {name} failed, will retry: {e}")
+            failures += 1
+            queue.append(name)
+            time.sleep(2)
+
+    logger.info(
+        f"Musicbrainz checked {len(artists) - len(queue)} of {len(artists)} artists, "
+        f"{failures} failed requests"
+    )
+
+
 def get_musicbrainz_upcoming_release_groups(artist_name: str):
     base_url = "https://musicbrainz.org/ws/2/"
-    headers = {"User-Agent": "baton/1.0 ( cole.brossart@gmail.com )"}
+    headers = {"User-Agent": "baton/1.0 ( https://github.com/cbrossar/cbrossar )"}
 
     today = datetime.date.today()
     existing_release_ids = set()
@@ -346,28 +376,10 @@ def get_musicbrainz_upcoming_release_groups(artist_name: str):
             "offset": offset,
         }
 
-        response = None
-        for i in range(3):
-            try:
-                response = requests.get(
-                    f"{base_url}release-group",
-                    params=params,
-                    headers=headers,
-                    timeout=10,
-                )
-                response.raise_for_status()
-                break
-            except Exception as e:
-                if i == 2:
-                    logger.error(
-                        f"Musicbrainz Error: fetching upcoming release groups for artist {artist_name}, attempt {i + 1}: {e}"
-                    )
-                    break
-                logger.warning(f"Musicbrainz Warning: fetching upcoming release groups for artist {artist_name}, sleeping for {60 * (i + 1)} seconds")
-                time.sleep(60 * (i + 1))
-
-        if not response:
-            break
+        response = requests.get(
+            f"{base_url}release-group", params=params, headers=headers, timeout=10
+        )
+        response.raise_for_status()
 
         data = response.json()
         release_groups = data.get("release-groups", [])

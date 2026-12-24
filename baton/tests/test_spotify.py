@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -105,6 +108,75 @@ class TestTokenRefresh(unittest.TestCase):
         with patch.object(spotify, "get_access_token", return_value="rejected"):
             with self.assertRaises(spotify.requests.HTTPError):
                 spotify.get_artist_releases(self.token, "artist")
+
+
+class TestMusicbrainz(unittest.TestCase):
+    def check(self, lookup, names):
+        """Run the check on a fake clock that only moves when the code sleeps"""
+        self.now = 0
+
+        def sleep(seconds):
+            self.now += seconds
+
+        with (
+            patch.object(spotify, "get_musicbrainz_upcoming_release_groups", lookup),
+            patch.object(spotify.time, "sleep", sleep),
+            patch.object(spotify.time, "monotonic", lambda: self.now),
+        ):
+            spotify.check_musicbrainz([{"name": name} for name in names])
+
+    def test_failed_artist_is_retried_after_the_others(self):
+        tried = []
+
+        def lookup(name):
+            tried.append(name)
+            if name == "busy" and tried.count("busy") == 1:
+                raise spotify.requests.ConnectionError("EOF")
+
+        self.check(lookup, ["busy", "a", "b"])
+        self.assertEqual(sorted(tried), ["a", "b", "busy", "busy"])
+        self.assertEqual(tried[-1], "busy")
+
+    def test_gives_up_when_time_runs_out(self):
+        lookup = MagicMock(side_effect=spotify.requests.ConnectionError("EOF"))
+        self.check(lookup, ["a", "b"])
+        self.assertLessEqual(self.now, spotify.MUSICBRAINZ_SECONDS + 2)
+
+    def test_releases_are_saved_before_musicbrainz(self):
+        order = []
+        with patch.multiple(
+            spotify,
+            SpotifyToken=MagicMock(),
+            get_followed_artists=lambda token: [{"name": "a"}],
+            get_new_releases=lambda *args: order.append("save") or ["release"],
+            add_releases_to_playlist=lambda *args: order.append("playlist"),
+            check_musicbrainz=lambda artists: order.append("musicbrainz"),
+        ):
+            spotify.run_spotify()
+        self.assertEqual(order, ["save", "playlist", "musicbrainz"])
+
+
+class TestSecrets(unittest.TestCase):
+    def load(self, **secrets):
+        """Import the runner in a fresh process, as baton does when it starts"""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SPOTIFY_")}
+        code = "from runners.spotify import *; print(CLIENT_SECRET, REFRESH_TOKEN)"
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**env, **secrets},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.split()[-2:]
+
+    def test_reads_both_values_from_one_secret(self):
+        combined = "SPOTIFY_CLIENT_SECRET=shh\nSPOTIFY_REFRESH_TOKEN=AQ-x_$y\n"
+        self.assertEqual(self.load(SPOTIFY_SECRETS=combined), ["shh", "AQ-x_$y"])
+
+    def test_separate_values_still_work(self):
+        values = self.load(SPOTIFY_CLIENT_SECRET="a", SPOTIFY_REFRESH_TOKEN="b")
+        self.assertEqual(values, ["a", "b"])
 
 
 if __name__ == "__main__":

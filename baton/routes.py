@@ -31,8 +31,9 @@ async def health_check():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# Plain "def" runs each job in its own thread, so a long one doesn't block the others
 @router.post("/players")
-async def players():
+def players():
     try:
         success = run_update_players()
         if not success:
@@ -46,7 +47,7 @@ async def players():
 
 
 @router.post("/player-gameweeks")
-async def player_gameweeks():
+def player_gameweeks():
     try:
         success = run_player_gameweeks()
         if not success:
@@ -67,7 +68,7 @@ async def player_gameweeks():
 
 
 @router.post("/reddit-spurs")
-async def reddit_spurs():
+def reddit_spurs():
     try:
         success = run_reddit_spurs()
         if not success:
@@ -82,7 +83,7 @@ async def reddit_spurs():
 
 
 @router.post("/spotify")
-async def spotify():
+def spotify():
     try:
         success = run_spotify()
         if not success:
@@ -97,7 +98,7 @@ async def spotify():
 
 
 @router.post("/edge-scan")
-async def edge_scan():
+def edge_scan():
     try:
         return run_edge_scan()
     except Exception as e:
@@ -109,7 +110,7 @@ async def edge_scan():
 
 
 @router.post("/beat-hourly")
-async def beat_hourly():
+def beat_hourly():
     try:
         success = run_reddit_spurs()
         if not success:
@@ -124,7 +125,7 @@ async def beat_hourly():
 
 
 @router.post("/beat-daily")
-async def beat_daily():
+def beat_daily():
     try:
         success = run_teams()
         if not success:
