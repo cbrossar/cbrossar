@@ -33,8 +33,9 @@ The client secret and refresh token go in the `spotify-secrets` secret as
 
 # Oura
 
-Syncs Oura Ring data every 4 hours (Cloud Scheduler calls `/oura/sync`) and serves it to
-Claude as a custom connector at `/oura/mcp`.
+Syncs Oura Ring data once a day in `/beat-daily`, and serves it to Claude as a custom
+connector at `/oura/mcp`. The Oura dashboard also syncs through the connector when it's
+opened and the data is over 30 minutes old.
 
 The `oura-secrets` secret holds `KEY=value` lines: `OURA_CONNECTOR_KEY` (the connector
 sends it as `Authorization: Bearer <key>`), the Oura app's client ID and secret, and the
