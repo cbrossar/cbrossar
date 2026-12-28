@@ -2,6 +2,7 @@
 
 import datetime as dt
 import time
+from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 import requests
@@ -10,14 +11,15 @@ from logger import logger
 from utils.oura_login import access_token
 
 API = "https://api.ouraring.com/v2/usercollection"
+ENDPOINTS = ("daily_sleep", "daily_readiness", "daily_activity", "sleep")
 TIMEZONE = ZoneInfo("America/Los_Angeles")  # Cloud Run runs in UTC
 SOURCE_CODES = {"workout": "w", "sleep": "s", "rest": "r"}  # anything else: "a", awake
 
 
-def get(endpoint, params):
+def get(endpoint, params, token):
     """Return every page of an endpoint, retrying rate limits and brief failures."""
     rows, failures, params = [], 0, dict(params)
-    token, renewed = access_token(), False
+    renewed = False
     while True:
         headers = {"Authorization": f"Bearer {token}", "User-Agent": "Baton/1.0"}
         try:
@@ -85,23 +87,32 @@ def main_sleep(periods):
     }
 
 
-def fetch(start, end):
+def fetch(start, end, token):
     """Return (daily, intraday) for days in [start, end), each keyed by ISO date.
 
     Nights are dated by the morning you woke up. Oura's activity day, which the
     intraday data uses, runs 4am to 4am.
     """
     daily, intraday, periods = {}, {}, {}
-    for s, e in chunks(start, end, 90):
-        params = {"start_date": s.isoformat(), "end_date": e.isoformat()}
-        for r in get("daily_sleep", params):
+    # Ask for everything at once: each request takes Oura a while to answer
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        heart_rate = pool.submit(fetch_heart_rate, start, end, token)
+        pages = []
+        for s, e in chunks(start, end, 90):
+            params = {"start_date": s.isoformat(), "end_date": e.isoformat()}
+            pages.append({x: pool.submit(get, x, params, token) for x in ENDPOINTS})
+        pages = [{x: job.result() for x, job in page.items()} for page in pages]
+        samples = heart_rate.result()
+
+    for page in pages:
+        for r in page["daily_sleep"]:
             daily.setdefault(r["day"], {})["sleep_score"] = r.get("score")
-        for r in get("daily_readiness", params):
+        for r in page["daily_readiness"]:
             daily.setdefault(r["day"], {}).update(
                 readiness_score=r.get("score"),
                 temp_deviation=r.get("temperature_deviation"),
             )
-        for r in get("daily_activity", params):
+        for r in page["daily_activity"]:
             daily.setdefault(r["day"], {}).update(
                 active_calories=r.get("active_calories"),
                 total_calories=r.get("total_calories"),
@@ -119,7 +130,7 @@ def fetch(start, end):
                     "met": [round(v, 1) for v in items],
                     "levels": levels,
                 }
-        for r in get("sleep", params):
+        for r in page["sleep"]:
             periods.setdefault(r["day"], {})[r["id"]] = r
 
     for day, by_id in periods.items():
@@ -127,7 +138,6 @@ def fetch(start, end):
     if not daily:
         return {}, {}
 
-    samples = fetch_heart_rate(max(start, dt.date.fromisoformat(min(daily))), end)
     add_daytime_heart_rate(daily, samples or [])
     all_periods = [p for by_id in periods.values() for p in by_id.values()]
     for day in intraday.values():
@@ -154,7 +164,7 @@ def add_daytime_heart_rate(daily, samples):
             )
 
 
-def fetch_heart_rate(start, end):
+def fetch_heart_rate(start, end, token):
     """Return [(local time, bpm, source)], or None if Oura can't provide it."""
     samples = []
     # Run to 4am after the last day, so its activity day is complete
@@ -165,7 +175,7 @@ def fetch_heart_rate(start, end):
             "end_datetime": (stop if e == end else midnight(e)).isoformat(),
         }
         try:
-            rows = get("heartrate", params)
+            rows = get("heartrate", params, token)
         except requests.RequestException as e:
             # Optional: keep everything else, and any heart rate already stored
             logger.error(f"Oura heart rate skipped: {type(e).__name__}")

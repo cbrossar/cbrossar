@@ -33,9 +33,12 @@ The client secret and refresh token go in the `spotify-secrets` secret as
 
 # Oura
 
-Syncs Oura Ring data once a day in `/beat-daily`, and serves it to Claude as a custom
-connector at `/oura/mcp`. The Oura dashboard also syncs through the connector when it's
-opened and the data is over 30 minutes old.
+Syncs Oura Ring data in `/beat-hourly`, and serves it to Claude as a custom connector at
+`/oura/mcp`. The Oura dashboard also syncs through the connector when it's opened with
+old data. `/beat-daily` syncs too, and sends a Telegram alert if that fails. A failed
+hourly sync is only logged, so a lasting problem alerts once a day.
+
+Each sync logs how long it took, split into Oura and the database.
 
 The `oura-secrets` secret holds `KEY=value` lines: `OURA_CONNECTOR_KEY` (the connector
 sends it as `Authorization: Bearer <key>`), the Oura app's client ID and secret, and the

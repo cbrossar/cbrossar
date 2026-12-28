@@ -1,7 +1,7 @@
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from runners.health import run_health_check
-from runners.oura import run_oura_daily
+from runners.oura import run_oura_daily, run_oura_hourly
 from runners.player_gameweeks import run_player_gameweeks
 from runners.last_5 import run_last_5_points
 from runners.players import run_update_players
@@ -112,6 +112,7 @@ def edge_scan():
 
 @router.post("/beat-hourly")
 def beat_hourly():
+    run_oura_hourly()
     try:
         success = run_reddit_spurs()
         if not success:

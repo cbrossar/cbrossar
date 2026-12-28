@@ -16,7 +16,7 @@ import requests
 from cryptography.fernet import Fernet
 from sqlalchemy.exc import IntegrityError
 
-from db import Session, engine
+from db import Session
 from logger import logger
 from models import OuraLogin
 
@@ -58,10 +58,15 @@ def usable(tokens, rejected):
     return fresh and tokens["access"] != rejected
 
 
+def stored_token(session):
+    """The current access token, or None if it needs renewing."""
+    tokens = load(session.get(OuraLogin, 1), read_secret())
+    return tokens["access"] if usable(tokens, None) else None
+
+
 def access_token(rejected=None):
     """A working access token. Pass one Oura refused to force a renewal."""
     secret = read_secret()
-    OuraLogin.__table__.create(engine, checkfirst=True)
     with Session() as session:
         tokens = load(session.get(OuraLogin, 1), secret)
         if usable(tokens, rejected):

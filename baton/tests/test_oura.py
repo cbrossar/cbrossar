@@ -1,6 +1,8 @@
+import datetime as dt
 import json
 import os
 import sys
+import threading
 import time
 import types
 import unittest
@@ -35,7 +37,9 @@ def call(method, key=KEY, **params):
 
 class TestOura(unittest.TestCase):
     def setUp(self):
-        env = mock.patch.dict(os.environ, {"OURA_SECRETS": f"OURA_CONNECTOR_KEY={KEY}"})
+        oura.tables_ready = False
+        secrets = f"OURA_CONNECTOR_KEY={KEY}\n{login()}"
+        env = mock.patch.dict(os.environ, {"OURA_SECRETS": secrets})
         env.start()
         self.addCleanup(env.stop)
 
@@ -67,6 +71,7 @@ class TestOura(unittest.TestCase):
     def test_sync_and_read_back(self):
         # A table from the first version, with fewer columns, gets upgraded
         with engine.begin() as connection:
+            oura.tables_ready = False
             connection.exec_driver_sql("DROP TABLE IF EXISTS oura_daily")
             connection.exec_driver_sql("DROP TABLE IF EXISTS oura_intraday")
             connection.exec_driver_sql(
@@ -93,6 +98,31 @@ class TestOura(unittest.TestCase):
         )
         self.assertEqual(detail["asleep"], ["04:00-04:05"])
 
+    def test_hourly_sync_skips_when_just_synced(self):
+        oura.ensure_tables()
+        for minutes_ago, synced in ((60, True), (10, False)):
+            now = dt.datetime.now(dt.timezone.utc)
+            at = now - dt.timedelta(minutes=minutes_ago)
+            with oura.Session() as session:
+                session.query(oura.OuraDaily).delete()
+                session.add(oura.OuraDaily(date=at.date(), synced_at=at))
+                session.commit()
+            with mock.patch.object(oura, "run_oura", side_effect=ValueError) as run:
+                oura.run_oura_hourly()  # doesn't raise, so the hourly job carries on
+            self.assertEqual(run.called, synced)
+
+    def test_fetches_in_parallel(self):
+        together = threading.Barrier(5, timeout=5)  # breaks unless all 5 arrive
+
+        def respond(endpoint, params, token):
+            together.wait()
+            return [{"day": "2026-12-20", "score": 80}] if "daily" in endpoint else []
+
+        with mock.patch.object(oura.oura, "get", side_effect=respond):
+            days = dt.date(2026, 12, 20), dt.date(2026, 12, 21)
+            daily, _ = oura.oura.fetch(*days, "a0")
+        self.assertEqual(daily["2026-12-20"]["readiness_score"], 80)
+
     def test_errors(self):
         bad = self.tool("get_oura_data", start_date="yesterday")
         self.assertTrue(bad["isError"])
@@ -115,6 +145,8 @@ class TestOuraLogin(unittest.TestCase):
     def setUp(self):
         with engine.begin() as connection:
             connection.exec_driver_sql("DROP TABLE IF EXISTS oura_login")
+        oura.tables_ready = False
+        oura.ensure_tables()
         self.used = []
         self.status = 200
         for patch in (
@@ -167,7 +199,7 @@ class TestOuraLogin(unittest.TestCase):
             return response
 
         with mock.patch.object(oura.oura.requests, "get", side_effect=respond):
-            self.assertEqual(oura.oura.get("sleep", {}), [{"ok": 1}])
+            self.assertEqual(oura.oura.get("sleep", {}, "a0"), [{"ok": 1}])
 
 
 if __name__ == "__main__":

@@ -1,23 +1,34 @@
 import datetime as dt
+import time
 
 from sqlalchemy import func, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from db import Session, engine
 from logger import logger
-from models import OuraDaily, OuraIntraday
+from models import OuraDaily, OuraIntraday, OuraLogin
 from utils import oura
 from utils.oura import TIMEZONE
+from utils.oura_login import access_token, stored_token
 from utils.telegram import Channel, send_telegram_message
 
 HISTORY_START = dt.date(2026, 12, 1)  # the ring's first data is 2026-12-10
 REVISE_DAYS = 3  # Oura revises recent days, so fetch them again each time
+HOURLY_GAP = dt.timedelta(minutes=30)  # skip it if something else just synced
 LEVELS = ["not worn", "rest", "inactive", "low", "medium", "high"]
+
+tables_ready = False
 
 
 def ensure_tables():
-    """Create the Oura tables, and add any columns that are new in models.py."""
-    for model in (OuraDaily, OuraIntraday):
+    """Create the Oura tables, and add any columns that are new in models.py.
+
+    Only the first call after Baton starts does anything.
+    """
+    global tables_ready
+    if tables_ready:
+        return
+    for model in (OuraDaily, OuraIntraday, OuraLogin):
         model.__table__.create(engine, checkfirst=True)
     existing = {c["name"] for c in inspect(engine).get_columns("oura_daily")}
     with engine.begin() as connection:
@@ -27,11 +38,11 @@ def ensure_tables():
                 connection.execute(
                     text(f"ALTER TABLE oura_daily ADD COLUMN {column.name} {kind}")
                 )
+    tables_ready = True
 
 
-def upsert(session, model, day, values):
+def upsert(session, model, row, day, values):
     """Insert or update one day. Values that weren't fetched keep what's stored."""
-    row = session.get(model, day)
     if row is None:
         row = model(date=day)
         session.add(row)
@@ -42,18 +53,53 @@ def upsert(session, model, day, values):
 
 def run_oura():
     """Sync from a few days before the last stored day to today (or everything)."""
+    began = time.monotonic()
     ensure_tables()
     today = dt.datetime.now(TIMEZONE).date()
     with Session() as session:
         latest = session.query(func.max(OuraIntraday.date)).scalar()
+        token = stored_token(session)
+    token = token or access_token()
     start = latest - dt.timedelta(days=REVISE_DAYS) if latest else HISTORY_START
-    daily, intraday = oura.fetch(start, today + dt.timedelta(days=1))
+
+    asked = time.monotonic()
+    daily, intraday = oura.fetch(start, today + dt.timedelta(days=1), token)
+    answered = time.monotonic()
+
+    with Session() as session:
+        try:
+            store(session, daily, intraday)
+        except IntegrityError:  # an overlapping sync added the same new day first
+            session.rollback()
+            store(session, daily, intraday)
+        newest = session.query(OuraDaily).order_by(OuraDaily.date.desc()).first()
+        result = {
+            "days_synced": len(daily),
+            "latest": [daily_dict(newest)] if newest else [],
+        }
+    total, waiting = time.monotonic() - began, answered - asked
+    logger.info(
+        f"Oura synced {len(daily)} days from {start} in {total:.1f}s "
+        f"(Oura {waiting:.1f}s, database {total - waiting:.1f}s)"
+    )
+    return result
+
+
+def run_oura_hourly():
+    """The hourly job's sync. A failure is logged but doesn't stop the job.
+
+    If failures last, the daily job's sync sends the alert.
+    """
     try:
-        store(daily, intraday)
-    except IntegrityError:  # an overlapping sync added the same new day first
-        store(daily, intraday)
-    logger.info(f"Oura synced {len(daily)} days from {start}")
-    return {"days_synced": len(daily), "latest": get_days()["days"][-1:]}
+        ensure_tables()
+        with Session() as session:
+            last = session.query(func.max(OuraDaily.synced_at)).scalar()
+        if last and dt.datetime.now(dt.timezone.utc) - in_utc(last) < HOURLY_GAP:
+            logger.info("Oura hourly sync skipped: already synced recently")
+            return
+        run_oura()
+    except Exception as e:
+        logger.error(f"Oura hourly sync error: {type(e).__name__}: {e}")
 
 
 def run_oura_daily():
@@ -68,12 +114,14 @@ def run_oura_daily():
         )
 
 
-def store(daily, intraday):
-    with Session() as session:
-        for model, rows in ((OuraDaily, daily), (OuraIntraday, intraday)):
-            for day, values in rows.items():
-                upsert(session, model, dt.date.fromisoformat(day), values)
-        session.commit()
+def store(session, daily, intraday):
+    for model, rows in ((OuraDaily, daily), (OuraIntraday, intraday)):
+        days = {dt.date.fromisoformat(day): values for day, values in rows.items()}
+        query = session.query(model).filter(model.date.in_(days))
+        stored = {row.date: row for row in query}
+        for day, values in days.items():
+            upsert(session, model, stored.get(day), day, values)
+    session.commit()
 
 
 def parse_day(value):
@@ -124,11 +172,14 @@ def raw_minutes(row):
 def daily_dict(row):
     out = {c.name: getattr(row, c.name) for c in OuraDaily.__table__.columns}
     out["date"] = row.date.isoformat()
-    synced_at = row.synced_at
-    if synced_at.tzinfo is None:
-        synced_at = synced_at.replace(tzinfo=dt.timezone.utc)
-    out["synced_at"] = synced_at.astimezone(TIMEZONE).isoformat(timespec="seconds")
+    synced_at = in_utc(row.synced_at).astimezone(TIMEZONE)
+    out["synced_at"] = synced_at.isoformat(timespec="seconds")
     return out
+
+
+def in_utc(value):
+    """Some databases return times without their time zone, which is always UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
 
 
 def get_day_detail(date=None):
