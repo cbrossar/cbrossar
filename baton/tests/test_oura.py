@@ -176,7 +176,8 @@ class TestOuraLogin(unittest.TestCase):
         # Someone else already replaced the token this sync was refused with
         self.assertEqual(oura_login.access_token(rejected="a1"), "a2")
         with fake_db.Session() as session:
-            self.assertNotIn("r2", session.get(oura_login.OuraLogin, 1).tokens)
+            # With its quotes, since encrypted text can contain r2 by chance
+            self.assertNotIn('"r2"', session.get(oura_login.OuraLogin, 1).tokens)
 
     def test_new_login_replaces_stored_tokens(self):
         oura_login.access_token(rejected="a0")
