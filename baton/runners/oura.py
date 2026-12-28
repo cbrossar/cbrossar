@@ -14,7 +14,7 @@ from utils.telegram import Channel, send_telegram_message
 
 HISTORY_START = dt.date(2026, 12, 1)  # the ring's first data is 2026-12-10
 REVISE_DAYS = 3  # Oura revises recent days, so fetch them again each time
-HOURLY_GAP = dt.timedelta(minutes=30)  # skip it if something else just synced
+HOURLY_GAP = dt.timedelta(minutes=10)  # skip it if something else just synced
 LEVELS = ["not worn", "rest", "inactive", "low", "medium", "high"]
 
 tables_ready = False

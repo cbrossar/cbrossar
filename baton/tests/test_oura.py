@@ -100,7 +100,7 @@ class TestOura(unittest.TestCase):
 
     def test_hourly_sync_skips_when_just_synced(self):
         oura.ensure_tables()
-        for minutes_ago, synced in ((60, True), (10, False)):
+        for minutes_ago, synced in ((15, True), (5, False)):
             now = dt.datetime.now(dt.timezone.utc)
             at = now - dt.timedelta(minutes=minutes_ago)
             with oura.Session() as session:
