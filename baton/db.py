@@ -21,10 +21,4 @@ engine = create_engine(
     },
 )
 
-try:
-    with engine.connect() as connection:
-        logger.info("Database connection successful")
-except Exception as e:
-    logger.error(f"Database connection failed: {e}")
-
 Session = sessionmaker(bind=engine)

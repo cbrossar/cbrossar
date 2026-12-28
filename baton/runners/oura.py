@@ -23,15 +23,16 @@ tables_ready = False
 def ensure_tables():
     """Create the Oura tables, and add any columns that are new in models.py.
 
-    Only the first call after Baton starts does anything.
+    Only syncs call this, and only the first one after Baton starts does anything,
+    so that reading stays fast.
     """
     global tables_ready
     if tables_ready:
         return
-    for model in (OuraDaily, OuraIntraday, OuraLogin):
-        model.__table__.create(engine, checkfirst=True)
-    existing = {c["name"] for c in inspect(engine).get_columns("oura_daily")}
+    tables = [model.__table__ for model in (OuraDaily, OuraIntraday, OuraLogin)]
     with engine.begin() as connection:
+        OuraDaily.metadata.create_all(connection, tables=tables)
+        existing = {c["name"] for c in inspect(connection).get_columns("oura_daily")}
         for column in OuraDaily.__table__.columns:
             if column.name not in existing:
                 kind = column.type.compile(engine.dialect)
@@ -133,7 +134,6 @@ def parse_day(value):
 
 def get_days(start_date=None, end_date=None, minutes=False):
     """Daily rows for a date range, or the latest day if no dates are given."""
-    ensure_tables()
     with Session() as session:
         query = session.query(OuraDaily).order_by(OuraDaily.date)
         if start_date:
@@ -184,7 +184,6 @@ def in_utc(value):
 
 def get_day_detail(date=None):
     """One activity day (4am to 4am) in 5-minute steps."""
-    ensure_tables()
     with Session() as session:
         day = parse_day(date) if date else None
         if day is None:

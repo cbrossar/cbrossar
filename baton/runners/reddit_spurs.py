@@ -1,5 +1,4 @@
 import os
-import praw
 from datetime import datetime
 from models import RedditSpurs
 from db import Session
@@ -71,6 +70,9 @@ class RedditSpursScraper:
     """Scraper for r/coys subreddit posts using PRAW"""
 
     def __init__(self):
+        # Slow to import and only needed here, so keep it out of Baton's startup
+        import praw
+
         # Initialize PRAW Reddit instance
         self.reddit = praw.Reddit(
             client_id=REDDIT_CLIENT_ID,

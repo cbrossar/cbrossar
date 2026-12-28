@@ -16,8 +16,10 @@ COPY pyproject.toml uv.lock ./
 # Copy the rest of the application
 COPY . .
 
-# Install dependencies and project using uv lock file for reproducible builds
-RUN uv sync --frozen --no-dev
+# Install dependencies and project using uv lock file for reproducible builds.
+# Compile the Python code now, or every start of a new instance has to do it.
+RUN uv sync --frozen --no-dev --compile-bytecode
+RUN python -m compileall -q *.py runners utils
 
 # Set environment variables
 ENV PORT=8080

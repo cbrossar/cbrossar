@@ -1,10 +1,12 @@
 from pathlib import Path
 from logger import logger
-from google.cloud import storage
 
 
 def upload_to_gcs(file_path: Path, bucket_name: str = "baton-db-backups"):
     """Upload backup file to Google Cloud Storage"""
+
+    # Slow to import and only needed here, so keep it out of Baton's startup
+    from google.cloud import storage
 
     try:
         # Initialize GCS client
