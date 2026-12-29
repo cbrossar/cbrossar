@@ -82,6 +82,7 @@ def main_sleep(periods):
         "avg_sleep_hr": p.get("average_heart_rate") or None,
         "lowest_sleep_hr": p.get("lowest_heart_rate"),
         "avg_hrv": p.get("average_hrv"),
+        "sleep_stages": p.get("sleep_phase_5_min"),
         "bedtime": p.get("bedtime_start"),
         "wake_time": p.get("bedtime_end"),
     }

@@ -52,9 +52,13 @@ def upsert(session, model, row, day, values):
     row.synced_at = dt.datetime.now(dt.timezone.utc)
 
 
-def run_oura():
-    """Sync from a few days before the last stored day to today (or everything)."""
+def run_oura(start_date=None):
+    """Sync from a few days before the last stored day to today (or everything).
+
+    A start date fetches older days again, such as to fill in a new column.
+    """
     began = time.monotonic()
+    asked_from = parse_day(start_date) if start_date else None
     ensure_tables()
     today = dt.datetime.now(TIMEZONE).date()
     with Session() as session:
@@ -62,6 +66,8 @@ def run_oura():
         token = stored_token(session)
     token = token or access_token()
     start = latest - dt.timedelta(days=REVISE_DAYS) if latest else HISTORY_START
+    if asked_from:
+        start = max(HISTORY_START, min(start, asked_from))
 
     asked = time.monotonic()
     daily, intraday = oura.fetch(start, today + dt.timedelta(days=1), token)

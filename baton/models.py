@@ -52,6 +52,8 @@ class OuraDaily(Base):
     day_hr_avg: Mapped[Optional[float]] = mapped_column(Double(53))
     bedtime: Mapped[Optional[str]] = mapped_column(Text)
     wake_time: Mapped[Optional[str]] = mapped_column(Text)
+    # One digit per 5 minutes from bedtime: 1 deep, 2 light, 3 REM, 4 awake
+    sleep_stages: Mapped[Optional[str]] = mapped_column(Text)
     synced_at: Mapped[datetime.datetime] = mapped_column(DateTime(True))
 
 

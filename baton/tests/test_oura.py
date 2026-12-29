@@ -53,7 +53,7 @@ class TestOura(unittest.TestCase):
     def tool(self, name, **arguments):
         return call("tools/call", name=name, arguments=arguments)["result"]
 
-    def sync(self, steps, hr=None):
+    def sync(self, steps, hr=None, **arguments):
         day = {
             "start": "2026-12-20T04:00:00-08:00",
             "met": [1.0] * 5 + [3.0] * 5,
@@ -62,10 +62,16 @@ class TestOura(unittest.TestCase):
         }
         if hr:
             day["hr"] = hr
-        daily = {"2026-12-20": {"steps": steps, "active_calories": 50}}
+        daily = {
+            "2026-12-20": {
+                "steps": steps,
+                "active_calories": 50,
+                "sleep_stages": "4213",
+            }
+        }
         fetched = (daily, {"2026-12-20": day})
         with mock.patch.object(oura.oura, "fetch", return_value=fetched) as fetch:
-            self.assertFalse(self.tool("sync_oura")["isError"])
+            self.assertFalse(self.tool("sync_oura", **arguments)["isError"])
         return fetch.call_args.args[0]
 
     def test_sync_and_read_back(self):
@@ -82,9 +88,13 @@ class TestOura(unittest.TestCase):
         self.assertEqual(self.sync(100, hr), oura.HISTORY_START)
         # The second sync overlaps, updates the row, and keeps stored heart rate
         self.assertEqual(self.sync(200).isoformat(), "2026-12-17")
+        # A start date reaches further back, but never skips the recent days
+        for asked, start in (("2026-12-10", "2026-12-10"), ("2026-12-19", "2026-12-17")):
+            self.assertEqual(self.sync(200, start_date=asked).isoformat(), start)
 
         data = json.loads(self.tool("get_oura_data")["content"][0]["text"])
         self.assertEqual([d["steps"] for d in data["days"]], [200])
+        self.assertEqual(data["days"][0]["sleep_stages"], "4213")
         self.assertNotIn("minutes", data["days"][0])
         raw = self.tool("get_oura_data", start_date="2026-12-20", minutes=True)
         minutes = json.loads(raw["content"][0]["text"])["days"][0]["minutes"]
@@ -122,6 +132,12 @@ class TestOura(unittest.TestCase):
             days = dt.date(2026, 12, 20), dt.date(2026, 12, 21)
             daily, _ = oura.oura.fetch(*days, "a0")
         self.assertEqual(daily["2026-12-20"]["readiness_score"], 80)
+
+    def test_stages_come_from_the_main_sleep(self):
+        night = {"type": "long_sleep", "sleep_phase_5_min": "4213"}
+        nap = {"type": "sleep", "total_sleep_duration": 9, "sleep_phase_5_min": "22"}
+        self.assertEqual(oura.oura.main_sleep([nap, night])["sleep_stages"], "4213")
+        self.assertIsNone(oura.oura.main_sleep([{}])["sleep_stages"])
 
     def test_errors(self):
         bad = self.tool("get_oura_data", start_date="yesterday")

@@ -25,7 +25,9 @@ TOOLS = {
         "bedtime, heart rate, HRV), readiness, activity (calories, steps, "
         "score) and daytime "
         "heart rate. Give a date range for trends; with no dates, returns the latest "
-        "day. Nights are dated by the morning the user woke up. Today is partial.",
+        "day. Nights are dated by the morning the user woke up. Today is partial. "
+        "sleep_stages has one digit per 5 minutes from bedtime: 1 deep, 2 light, "
+        "3 REM, 4 awake.",
         "input": {"start_date": DATE, "end_date": DATE, "minutes": MINUTES},
         "annotations": READ_ONLY,
     },
@@ -40,8 +42,9 @@ TOOLS = {
     "sync_oura": {
         "run": run_oura,
         "description": "Fetch the newest data from Oura now and store it. Use when "
-        "the user asks to sync or refresh their Oura data.",
-        "input": {},
+        "the user asks to sync or refresh their Oura data. It covers the last few "
+        "days; give a start date only to fetch older days again.",
+        "input": {"start_date": DATE},
         "annotations": {"destructiveHint": False, "idempotentHint": True},
     },
 }
