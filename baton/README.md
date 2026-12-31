@@ -53,3 +53,9 @@ rm ~/.oura-cloud.env
 make deploy
 ```
 Then disable the old version, since each active version counts toward the bill.
+
+# Clean up after deploying
+
+`make cleanup` shows what old deploys left behind (Cloud Run revisions, container images
+and uploaded source files), and `make cleanup-delete` deletes it. Both keep the live
+version and the one before it, to roll back to.
